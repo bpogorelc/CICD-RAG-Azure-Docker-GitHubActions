@@ -1,0 +1,4 @@
+-r requirements.txt
+pytest==9.1.1
+# Used by fastapi.testclient
+httpx==0.28.1

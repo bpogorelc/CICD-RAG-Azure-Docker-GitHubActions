@@ -1,0 +1,14 @@
+{"id": "q01", "intent": "keyword + implicit constraints (original notebook query)", "query": "What is the best Cabernet Sauvignon wine in Napa Valley above 94 points"}
+{"id": "q02", "intent": "same as q01 with explicit filters", "query": "What is the best Cabernet Sauvignon wine in Napa Valley?", "filters": {"min_rating": 95, "grape": "Cabernet Sauvignon", "region": "Napa Valley"}}
+{"id": "q03", "intent": "descriptive / pairing", "query": "full-bodied red with dark fruit and chocolate notes to pair with steak"}
+{"id": "q04", "intent": "descriptive / pairing", "query": "crisp, mineral white wine to drink with oysters"}
+{"id": "q05", "intent": "exact appellation keyword", "query": "Barolo"}
+{"id": "q06", "intent": "grape + region filters", "query": "elegant Pinot Noir with red cherry and earth", "filters": {"grape": "Pinot Noir", "region": "Oregon"}}
+{"id": "q07", "intent": "category, no grape in query", "query": "sparkling wine for a celebration"}
+{"id": "q08", "intent": "appellation + rating filter", "query": "Brunello di Montalcino", "filters": {"min_rating": 95}}
+{"id": "q09", "intent": "synonym (Shiraz vs Syrah) + descriptors", "query": "Australian Shiraz with peppery spice"}
+{"id": "q10", "intent": "descriptive, no proper nouns", "query": "light, fruity red wine to serve slightly chilled"}
+{"id": "q11", "intent": "descriptive / dessert", "query": "sweet dessert wine with honey and apricot notes"}
+{"id": "q12", "intent": "descriptive / Old World style", "query": "earthy Old World red with leather and tobacco"}
+{"id": "q13", "intent": "grape + style", "query": "rich buttery oaked Chardonnay"}
+{"id": "q14", "intent": "category / occasion", "query": "dry rosé for a summer picnic"}

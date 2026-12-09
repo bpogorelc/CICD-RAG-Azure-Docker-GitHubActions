@@ -1,17 +1,25 @@
 from fastapi import FastAPI, HTTPException, Depends, Header, Request
-from fastapi.responses import RedirectResponse
+from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
-from pydantic import BaseModel
-from typing import Optional
+from pydantic import BaseModel, Field
+from typing import List, Literal, Optional
+from pathlib import Path
 import os
 from openai import OpenAI
 from dotenv import load_dotenv
 from azure.search.documents import SearchClient
 from azure.core.credentials import AzureKeyCredential
+from azure.core.exceptions import HttpResponseError
 
-# Load .env file from the root directory (for local development)
-load_dotenv('../.env')
+from wine_rag.config import Settings
+from wine_rag.embeddings import Embedder
+from wine_rag.filters import WineFilters
+from wine_rag.rag import RagAnswer, answer_question
+from wine_rag.retrieval import WineRetriever
+
+# Load .env file from the repository root (for local development)
+load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 
 app = FastAPI(
     title="Wine RAG API", 
@@ -89,89 +97,119 @@ async def verify_api_key(x_api_key: Optional[str] = Header(None, alias="X-API-Ke
     return True
 
 # Request/Response models
+# `message` alone is still a valid request; the other fields are optional.
 class ChatRequest(BaseModel):
-    message: str
+    message: str = Field(..., min_length=1, max_length=2000)
+    filters: Optional[WineFilters] = None
+    retrieval_mode: Optional[Literal["lexical", "vector", "hybrid"]] = None
+
+class Source(BaseModel):
+    id: str
+    name: str
+    grape: str
+    region: str
+    variety: str
+    rating: Optional[float]
+    score: Optional[float]
+
+class RetrievalInfo(BaseModel):
+    mode: str
+    filter: Optional[str]
+    result_count: int
 
 class ChatResponse(BaseModel):
     response: str
+    sources: List[Source] = []
+    cited_source_ids: List[str] = []
+    retrieval: Optional[RetrievalInfo] = None
 
 # Initialize clients
-def initialize_clients():
+def initialize_clients(settings: Settings):
     try:
-        # Get environment variables
-        api_key = os.getenv("OPENAI_API_KEY")
-        search_service = os.getenv("SEARCH_SERVICE_NAME", "https://demo-bogdan-search.search.windows.net")
-        search_api_key = os.getenv("SEARCH_API_KEY")
-        search_index = os.getenv("SEARCH_INDEX_NAME", "demo-index")
-        
-        if not all([api_key, search_api_key]):
+        if not all([settings.openai_api_key, settings.search_api_key]):
             raise ValueError("Missing required environment variables")
-        
-        # Initialize OpenAI client (matching your notebook configuration)
-        client = OpenAI(
-            base_url="https://bogda-mflnsc12-eastus2.cognitiveservices.azure.com/openai/v1/",
-            api_key=api_key
-        )
-        
-        # Initialize Azure Search client
+
+        # Azure OpenAI v1 endpoint, used for both chat and embeddings
+        client = OpenAI(base_url=settings.openai_base_url, api_key=settings.openai_api_key)
+
+        # Initialize Azure AI Search client
         search_client = SearchClient(
-            endpoint=search_service,
-            index_name=search_index,
-            credential=AzureKeyCredential(search_api_key)
+            endpoint=settings.search_endpoint,
+            index_name=settings.search_index_name,
+            credential=AzureKeyCredential(settings.search_api_key)
         )
-        
-        return client, search_client
+
+        embedder = None
+        if settings.embedding_deployment:
+            embedder = Embedder(client, settings.embedding_deployment, settings.embedding_dimensions)
+        retriever = WineRetriever(search_client, embedder, top_k=settings.top_k, vector_k=settings.vector_k)
+
+        return client, search_client, retriever
     except Exception as e:
         print(f"Error initializing clients: {e}")
         raise
 
 # Initialize clients at startup
+settings = Settings.from_env()
 try:
-    openai_client, search_client = initialize_clients()
+    openai_client, search_client, retriever = initialize_clients(settings)
     print("✅ Clients initialized successfully!")
 except Exception as e:
     print(f"❌ Failed to initialize clients: {e}")
-    openai_client, search_client = None, None
+    openai_client, search_client, retriever = None, None, None
 
-def ai_RAG_chat(user_message: str):
-    """RAG function matching your notebook's ai_RAG_chat_3 function"""
-    if not openai_client or not search_client:
+def ai_RAG_chat(user_message: str, filters: Optional[WineFilters] = None,
+                retrieval_mode: Optional[str] = None) -> RagAnswer:
+    """Retrieve wines (lexical, vector or hybrid) and answer from them."""
+    if not openai_client or not retriever:
         raise HTTPException(status_code=500, detail="Clients not properly initialized")
-    
+
+    mode = retrieval_mode or settings.retrieval_mode
+    if mode in ("vector", "hybrid") and retriever.embedder is None:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Retrieval mode '{mode}' requires EMBEDDING_DEPLOYMENT to be configured."
+        )
+
     try:
-        # Search Azure Search index (matching your notebook)
-        search_results = search_client.search(
-            search_text=user_message,
-            top=20,
-            select=["content"]  # Using only content field like ai_RAG_chat_3
-        )
-        top_results = list(search_results)
-        
-        # Simple context formation using top_results directly (like your notebook)
-        context = str(top_results)
-        
-        # Chat completion (matching your notebook exactly)
-        message_text = [
-            {"role": "system", "content": "Assistant is a chatbot that helps you find the best wine for your taste."},
-            {"role": "user", "content": user_message},
-            {"role": "assistant", "content": context}
-        ]
-        
-        completion = openai_client.chat.completions.create(
-            model="gpt-35-turbo-2",  # Your deployment name
-            messages=message_text,
-            temperature=0.7,
-            max_tokens=4096,
-            top_p=0.95,
-            frequency_penalty=0,
-            presence_penalty=0,
-            stop=None
-        )
-        
-        return completion.choices[0].message.content
+        return answer_question(openai_client, settings.chat_deployment, retriever, user_message, mode, filters)
+    except HttpResponseError as e:
+        print(f"Azure AI Search error in RAG chat: {e.status_code}")
+        if e.status_code == 400:
+            raise HTTPException(
+                status_code=400,
+                detail="Azure AI Search rejected the query. Grape/region filters and vector or hybrid "
+                       "retrieval need the hybrid index (see README)."
+            )
+        raise HTTPException(status_code=500, detail="RAG processing failed: search request error")
     except Exception as e:
-        print(f"Error in RAG chat: {e}")
+        print(f"Error in RAG chat: {type(e).__name__}")
         raise HTTPException(status_code=500, detail=f"RAG processing failed: {str(e)}")
+
+def to_chat_response(answer: RagAnswer) -> ChatResponse:
+    return ChatResponse(
+        response=answer.response,
+        sources=[
+            Source(id=h.id, name=h.name, grape=h.grape, region=h.region,
+                   variety=h.variety, rating=h.rating, score=h.score)
+            for h in answer.sources
+        ],
+        cited_source_ids=answer.cited_ids,
+        retrieval=RetrievalInfo(
+            mode=answer.retrieval.mode,
+            filter=answer.retrieval.filter,
+            result_count=len(answer.retrieval.hits)
+        )
+    )
+
+async def run_rag(request: ChatRequest) -> ChatResponse:
+    try:
+        answer = await run_in_threadpool(ai_RAG_chat, request.message, request.filters, request.retrieval_mode)
+        return to_chat_response(answer)
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
 
 # 🌐 PUBLIC ROUTES (No authentication required)
 @app.get("/")
@@ -201,6 +239,13 @@ async def health_check():
         },
         "openai_client": "initialized" if openai_client else "failed",
         "search_client": "initialized" if search_client else "failed",
+        "retrieval": {
+            "default_mode": settings.retrieval_mode,
+            "index": settings.search_index_name,
+            "embedding_deployment": settings.embedding_deployment or "not set",
+            "embedding_dimensions": settings.embedding_dimensions,
+            "top_k": settings.top_k
+        },
         "environment": {
             "OPENAI_API_KEY": "set" if os.getenv("OPENAI_API_KEY") else "missing",
             "SEARCH_SERVICE_NAME": os.getenv("SEARCH_SERVICE_NAME", "not set"),
@@ -228,11 +273,7 @@ async def security_test():
 @app.post("/ask", response_model=ChatResponse, dependencies=[Depends(verify_api_key)])
 async def ask_question(request: ChatRequest):
     """Secure endpoint requiring API key authentication"""
-    try:
-        response = ai_RAG_chat(request.message)
-        return ChatResponse(response=response)
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    return await run_rag(request)
 
 @app.post("/chat", response_model=ChatResponse, dependencies=[Depends(verify_api_key)])
 async def chat(request: ChatRequest):
@@ -243,11 +284,7 @@ async def chat(request: ChatRequest):
 @app.post("/ask-public", response_model=ChatResponse)
 async def ask_question_public(request: ChatRequest):
     """Public endpoint for testing (no API key required)"""
-    try:
-        response = ai_RAG_chat(request.message)
-        return ChatResponse(response=response)
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    return await run_rag(request)
 
 if __name__ == "__main__":
     import uvicorn
