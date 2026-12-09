@@ -7,6 +7,7 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 # Copy application code
+COPY wine_rag/ ./wine_rag/
 COPY webapp/ ./webapp/
 
 # Expose port

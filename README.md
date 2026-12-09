@@ -1,425 +1,411 @@
 # CICD RAG Azure Docker GitHub Actions
 
-A complete CI/CD pipeline for deploying a **Secure Wine Recommendation RAG** (Retrieval Augmented Generation) application using Azure Container Apps, GitHub Actions, and Docker with comprehensive SSL/HTTPS security.
+A CI/CD pipeline that deploys a **secure wine recommendation RAG** (Retrieval Augmented Generation) API to Azure Container Apps with GitHub Actions and Docker. Retrieval runs on **Azure AI Search** and supports **lexical, vector and hybrid** search with validated filters.
 
 ## 🏗️ Architecture
 
 ```
 ┌─────────────────┐    ┌──────────────────┐    ┌─────────────────┐
 │   GitHub Repo   │───▶│  GitHub Actions  │───▶│ Azure Container │
-│                 │    │   CI/CD Pipeline │    │      Apps       │
+│                 │    │ test → build →   │    │      Apps       │
+│                 │    │      deploy      │    │                 │
 └─────────────────┘    └──────────────────┘    └─────────────────┘
          │                       │                       │
          │                       ▼                       │
          │              ┌──────────────────┐             │
          │              │ GitHub Container │             │
-         │              │    Registry      │             │
-         │              │    (ghcr.io)     │             │
+         │              │ Registry (ghcr)  │             │
          │              └──────────────────┘             │
-         │                                               │
          ▼                                               ▼
-┌─────────────────┐                            ┌─────────────────┐
-│  Wine RAG App   │                            │  Azure Cognitive│
-│   FastAPI +     │◄───────────────────────────│     Search      │
-│    OpenAI       │                            │                 │
-│  🔒 SSL/HTTPS   │                            │                 │
-└─────────────────┘                            └─────────────────┘
+┌─────────────────┐   query text + vector   ┌─────────────────────┐
+│  Wine RAG API   │────────────────────────▶│   Azure AI Search   │
+│    FastAPI      │◀──── RRF-fused hits ────│ BM25 + HNSW vectors │
+│  🔒 SSL/HTTPS   │                         └─────────────────────┘
+│                 │   embeddings + chat     ┌─────────────────────┐
+│                 │────────────────────────▶│    Azure OpenAI     │
+└─────────────────┘                         └─────────────────────┘
 ```
 
 ## 🚀 Features
 
-- **🤖 RAG System**: Wine recommendation using Azure Cognitive Search + OpenAI GPT
-- **🔒 SSL/HTTPS Security**: Comprehensive web security with managed SSL certificates
-- **🔐 API Authentication**: Secure endpoints with API key authentication
-- **🔄 CI/CD Pipeline**: Automated build and deployment with GitHub Actions
-- **🐳 Containerized**: Docker-based deployment for consistency
-- **☁️ Cloud Native**: Runs on Azure Container Apps with auto-scaling
-- **📊 Wine Database**: 100K+ wine ratings and reviews
-- **🔍 Intelligent Search**: Natural language queries for wine recommendations
+- **🔍 Three retrieval modes**: `lexical` (BM25), `vector` (dense embeddings, HNSW) and `hybrid`. Hybrid sends the text query and the vector query in **one** Azure AI Search request, and the service fuses them with Reciprocal Rank Fusion (RRF).
+- **🎯 Validated filters**: minimum rating (a numeric `ge` filter), grape and region, applied to every mode.
+- **📎 Grounded answers**: the model gets structured context with stable wine IDs. Answers return the retrieved `sources` and the `cited_source_ids`. When nothing matches your constraints, the API says so instead of guessing.
+- **🧪 Offline tests**: Azure AI Search and OpenAI are mocked. These tests run in CI before every build.
+- **📏 Evaluation**: compares the three modes on latency, and on nDCG@10 once relevance labels exist.
+- **🔒 Security**: HSTS, CSP and other security headers, API-key authentication, and secrets taken only from environment variables.
 
 ## 🛠️ Tech Stack
 
-| Component      | Technology                          |
-| -------------- | ----------------------------------- |
-| **Backend**    | FastAPI (Python)                    |
-| **AI/ML**      | OpenAI GPT-3.5 Turbo                |
-| **Search**     | Azure Cognitive Search              |
-| **Database**   | Wine ratings CSV (100K+ records)    |
-| **Container**  | Docker                              |
-| **Registry**   | GitHub Container Registry (ghcr.io) |
-| **Hosting**    | Azure Container Apps                |
-| **CI/CD**      | GitHub Actions                      |
-| **Security**   | SSL/TLS, HSTS, CSP, API Key Auth    |
-| **Monitoring** | Azure Application Insights          |
+| Component      | Technology                                         |
+| -------------- | -------------------------------------------------- |
+| **Backend**    | FastAPI (Python 3.10+)                             |
+| **Generation** | Azure OpenAI chat deployment (`gpt-35-turbo-2`)    |
+| **Embeddings** | Azure OpenAI `text-embedding-3-small` (1536 dims)  |
+| **Search**     | Azure AI Search (`azure-search-documents` 12.0.0)  |
+| **Data**       | `wine-ratings.csv`: 32,780 wines                   |
+| **Container**  | Docker                                             |
+| **Registry**   | GitHub Container Registry (ghcr.io)                |
+| **Hosting**    | Azure Container Apps                               |
+| **CI/CD**      | GitHub Actions                                     |
+
+## 📊 Dataset
+
+`wine-ratings.csv` has 32,780 rows with the columns `,name,grape,region,variety,rating,notes`:
+
+| Column | What it actually contains |
+| --- | --- |
+| *(unnamed first column)* | Row number 0–32779, unique. Used as the **stable wine ID** (the same IDs the original notebook index used). |
+| `name` | Wine name including producer and vintage |
+| `grape` | **Empty in every row** |
+| `region` | Hierarchical, e.g. `Russian River, Sonoma County, California` (411 distinct parts) |
+| `variety` | Wine *type*: Red Wine, White Wine, Sparkling & Champagne, Pink and Rosé, … |
+| `rating` | Numeric, 85–99 |
+| `notes` | Tasting notes (empty for 184 wines) |
+
+Because `grape` is empty, the ingestion script **derives** grapes ([wine_rag/grapes.py](wine_rag/grapes.py)), in this order:
+
+1. grape names and synonyms in the wine name (`Shiraz` → Syrah);
+2. `Blend: 60% Merlot, 30% Cabernet Franc…` lines in the notes;
+3. a few single-variety appellations (Barolo → Nebbiolo, Brunello → Sangiovese, red Burgundy → Pinot Noir, …).
+
+This tags 21,300 of the 32,780 wines (65%). The rest are mostly Bordeaux and Rhône blends with no grape in the name, and a grape filter excludes them. The context sent to the model marks these grape values as *derived*.
+
+## 🔍 Retrieval
+
+The code lives in [wine_rag/](wine_rag/), shared by the API, the ingestion script and the evaluation script.
+
+| Mode | Request sent to Azure AI Search |
+| --- | --- |
+| `lexical` | `search_text` only (BM25 over name, grape, region, variety, notes, content) |
+| `vector`  | `vector_queries` only, `k = top` |
+| `hybrid`  | `search_text` **and** `vector_queries` in the same request, `k = 50`, `top = 10`. Azure fuses both result lists with RRF. |
+
+The query is embedded with the same deployment and dimensions as the documents (`EMBEDDING_DEPLOYMENT`, `EMBEDDING_DIMENSIONS`). The ingestion script records both in the index description and refuses to write to an index built with different settings.
+
+Every document embeds the same text:
+
+```
+Wine: <name>
+Grape: <derived grapes or "unknown">
+Region: <region>
+Tasting notes: <notes>
+```
+
+### Hybrid index schema
+
+The hybrid index keeps all fields of the original index (`id, name, grape, region, variety, rating, notes, content`) and adds:
+
+| Field | Type | Purpose |
+| --- | --- | --- |
+| `grape_tags` | `Collection(Edm.String)`, filterable | normalised grapes for `grape` filters |
+| `region_tags` | `Collection(Edm.String)`, filterable | every region part, plus the full region |
+| `grape_source` | `Edm.String`, filterable | `name`, `notes_blend`, `appellation_rule` or `unknown` |
+| `content_vector` | `Collection(Edm.Single)`, 1536 dims, HNSW (cosine) | dense vector; not retrievable or stored |
+
+`rating` is `Edm.Double` and filterable, so `min_rating` becomes `rating ge 95` and is never matched as text.
+
+## 🔧 API
+
+| Method | Endpoint         | Authentication       | Description                            |
+| ------ | ---------------- | -------------------- | -------------------------------------- |
+| `GET`  | `/`              | None                 | API status with security info          |
+| `GET`  | `/health`        | None                 | Health, security and retrieval config  |
+| `GET`  | `/security-test` | None                 | Security configuration details         |
+| `POST` | `/ask`           | **API key required** | RAG endpoint for wine questions        |
+| `POST` | `/chat`          | **API key required** | Alias for `/ask`                       |
+| `POST` | `/ask-public`    | None                 | Public RAG endpoint for demos          |
+
+### Request
+
+`message` alone is still a valid request. `filters` and `retrieval_mode` are optional.
+
+```json
+{
+  "message": "What is the best Cabernet Sauvignon in Napa Valley?",
+  "filters": { "min_rating": 95, "grape": "Cabernet Sauvignon", "region": "Napa Valley" },
+  "retrieval_mode": "hybrid"
+}
+```
+
+| Field | Validation |
+| --- | --- |
+| `filters.min_rating` | number 0–100 (inclusive minimum) |
+| `filters.grape` | a known grape or synonym (`Shiraz`, `Pinot Grigio`, …); unknown grapes return **422** |
+| `filters.region` | any region part, case- and accent-insensitive (`napa valley`, `Burgundy`, `Côtes du Rhône`); letters, digits, spaces and `. , ' ( ) -` only |
+| `retrieval_mode` | `lexical`, `vector` or `hybrid`; defaults to `RETRIEVAL_MODE` |
+
+Unknown fields inside `filters` are rejected. Grape and region filters, and the `vector` and `hybrid` modes, need the hybrid index. Against the original index they return a 400 that explains this.
+
+### Response
+
+Existing clients can keep reading `response`. The other fields are new.
+
+```json
+{
+  "response": "The Alejandro Bulgheroni Lithology … [wine:772] …",
+  "sources": [
+    { "id": "772", "name": "Alejandro Bulgheroni Lithology Beckstoffer To Kalon Vineyard Cabernet Sauvignon 2016",
+      "grape": "Cabernet Sauvignon", "region": "Napa Valley, California", "variety": "Red Wine",
+      "rating": 97.0, "score": 0.033 }
+  ],
+  "cited_source_ids": ["772"],
+  "retrieval": { "mode": "hybrid", "filter": "rating ge 95 and grape_tags/any(g: g eq 'cabernet sauvignon') and region_tags/any(r: r eq 'napa valley')", "result_count": 2 }
+}
+```
+
+*(Illustrative example: the names come from the dataset, but the response text and score are not real output.)*
+
+`sources` lists every retrieved wine in rank order. `cited_source_ids` lists the retrieved wines the answer actually cites, in the `[wine:<id>]` format. If no wine meets the filters, the model is not called. The response then explains which constraints could not be met, and `sources` is empty.
+
+## ☁️ Required Azure resources
+
+| Resource | Used for | Notes |
+| --- | --- | --- |
+| **Azure AI Search** service (e.g. `demo-bogdan-search`) | the original index and the new hybrid index | Creating an index and uploading documents need an **admin key**. A new index needs a free index slot (the Free tier allows 3). Vectors at 1536 dims take ~6 KB per wine: ~6 MB for 1,000 wines, ~200 MB for all 32,780. Check the vector index quota under *Search service → Usage* before a full load. |
+| **Azure OpenAI** resource (e.g. `bogda-mflnsc12-eastus2`) | chat **and** embeddings, through the `/openai/v1/` endpoint and one key | needs two deployments: below |
+| Chat deployment `gpt-35-turbo-2` | answer generation | already in use |
+| **Embedding deployment** `text-embedding-3-small` | document and query vectors | new: see below |
+| Azure Container Apps (`rg1`) + GHCR | hosting | unchanged |
+
+### Create the embedding deployment (PowerShell)
+
+Either in the Azure AI Foundry portal (*Deployments → Deploy base model → text-embedding-3-small*), or with the Azure CLI:
+
+```powershell
+az cognitiveservices account deployment create `
+  --resource-group <openai-resource-group> `
+  --name <openai-resource-name> `
+  --deployment-name text-embedding-3-small `
+  --model-name text-embedding-3-small `
+  --model-version 1 `
+  --model-format OpenAI `
+  --sku-name Standard `
+  --sku-capacity 120
+```
+
+Model versions, SKUs and capacity depend on the region and your quota. If the CLI rejects the values, use the portal. The deployment **name** goes into `EMBEDDING_DEPLOYMENT`.
+
+## ⚙️ Configuration
+
+Copy [.env.example](.env.example) to `.env` in the repository root. `.env` is git-ignored. Settings already set in the process environment override `.env`.
+
+| Variable | Required | Default | Meaning |
+| --- | --- | --- | --- |
+| `OPENAI_API_KEY` | yes | – | Azure OpenAI key |
+| `OPENAI_BASE_URL` | no | the current resource's `/openai/v1/` URL | Azure OpenAI v1 endpoint |
+| `CHAT_DEPLOYMENT` | no | `gpt-35-turbo-2` | chat deployment name |
+| `EMBEDDING_DEPLOYMENT` | for vector/hybrid/ingestion | – | embedding deployment name |
+| `EMBEDDING_DIMENSIONS` | no | `1536` | must match the index |
+| `SEARCH_SERVICE_NAME` | yes | `https://demo-bogdan-search.search.windows.net` | Azure AI Search endpoint |
+| `SEARCH_API_KEY` | yes | – | admin key (ingestion), or admin/query key (app) |
+| `SEARCH_INDEX_NAME` | no | `demo-index` | index **the app** queries |
+| `HYBRID_SEARCH_INDEX_NAME` | no | `wine-ratings-hybrid` | index **ingestion and evaluation** use |
+| `RETRIEVAL_MODE` | no | `lexical` | default mode for requests |
+| `RETRIEVAL_TOP_K` | no | `10` | results passed to the model |
+| `RETRIEVAL_VECTOR_K` | no | `50` | vector candidates for hybrid RRF |
+| `API_KEY` | production | – | value for the `X-API-Key` header |
+| `ENVIRONMENT` | no | – | `production` disables `/docs` and requires `API_KEY` |
+
+The defaults reproduce the previous behaviour (lexical search on `demo-index`), so an unchanged deployment keeps working. The original index is never modified: ingestion writes only to `HYBRID_SEARCH_INDEX_NAME`, and refuses any existing index whose schema or embedding settings differ.
+
+## 🏃 Quick start (Windows PowerShell)
+
+Run all commands from the repository root.
+
+```powershell
+# 1. Environment (Python 3.10+). PYTHONUTF8 avoids console encoding errors with emoji and accented names.
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+$env:PYTHONUTF8 = "1"
+Copy-Item .env.example .env   # then edit .env
+
+# 2. Offline tests (no Azure calls, network blocked)
+.\.venv\Scripts\python.exe -m pytest -q
+
+# 3. Preview what would be indexed (offline, no cost)
+.\.venv\Scripts\python.exe scripts\ingest_hybrid_index.py --limit 1000 --dry-run
+
+# 4. Create the hybrid index (an empty index, no embeddings yet)
+.\.venv\Scripts\python.exe scripts\ingest_hybrid_index.py --create-only
+
+# 5. Embed and upload the first 1,000 wines (paid: ~0.4M characters of embedding input)
+.\.venv\Scripts\python.exe scripts\ingest_hybrid_index.py --limit 1000
+
+# 6. Run the API against the hybrid index
+$env:SEARCH_INDEX_NAME = "wine-ratings-hybrid"
+$env:RETRIEVAL_MODE = "hybrid"
+.\.venv\Scripts\python.exe -m uvicorn webapp.main:app --host 127.0.0.1 --port 8000
+```
+
+In a second PowerShell window:
+
+```powershell
+$body = @{
+  message = "What is the best Cabernet Sauvignon in Napa Valley?"
+  filters = @{ min_rating = 95; grape = "Cabernet Sauvignon"; region = "Napa Valley" }
+} | ConvertTo-Json
+Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/ask-public -ContentType "application/json" -Body $body |
+  ConvertTo-Json -Depth 5
+```
+
+`--limit 1000` takes the first 1,000 rows in CSV order. The CSV is sorted by name, so this covers producers from "1000 Stories" to "Alpha Estate". The query above finds 2 wines in that subset.
+
+### Ingestion details
+
+[scripts/ingest_hybrid_index.py](scripts/ingest_hybrid_index.py):
+
+- `--batch-size` (default 100): wines per embedding call and per upload.
+- **Retries**: exponential backoff for 408/409/429/5xx and connection errors, on both the whole request and individual documents in an upload.
+- **Resumable**: finished IDs are saved after every batch to `.ingest_checkpoints/<index>.json`, which is git-ignored. Re-run the same command to continue. Running without `--limit` afterwards indexes only the remaining wines. The checkpoint stores the embedding deployment, dimensions, embedding-text version and CSV hash, and refuses to resume if any of them changed (`--reset-checkpoint` starts over).
+- Uploads use `merge_or_upload`, so re-running is idempotent.
+- Exits with code 1 if any document failed. The summary lists the failed IDs.
+
+## 📏 Evaluation
+
+[scripts/evaluate_retrieval.py](scripts/evaluate_retrieval.py) runs the queries in [evaluation/queries.jsonl](evaluation/queries.jsonl) against the hybrid index in each mode. It reports nDCG@10 (only for queries with manual labels), the share of judged results, and p50/p95/mean latency, split into embedding and search time. [evaluation/relevance_labels.csv](evaluation/relevance_labels.csv) ships **without labels**. See [evaluation/README.md](evaluation/README.md) for the 0–3 scale and the labelling workflow.
+
+```powershell
+# Latency for all three modes and a pool of results to label (paid: one embedding per vector/hybrid query)
+.\.venv\Scripts\python.exe scripts\evaluate_retrieval.py --repeats 3 --export-pool evaluation\labeling_pool.csv --output evaluation\results\run1.json
+
+# After labelling: nDCG@10 per mode
+.\.venv\Scripts\python.exe scripts\evaluate_retrieval.py --labels evaluation\relevance_labels.csv --repeats 3 --output evaluation\results\run2.json
+```
+
+No relevance or latency results are claimed in this README: run the evaluation to get them.
 
 ## 🔒 Security Features
 
-### **SSL/HTTPS Implementation**
+### SSL/HTTPS
 
-- **Managed SSL Certificates**: Azure Container Apps automatically provisions and renews SSL certificates
-- **HTTPS Enforcement**: All HTTP traffic automatically redirected to HTTPS
-- **SSL Termination**: Handled at the Azure platform level for optimal performance
+- **Managed SSL certificates**: Azure Container Apps provisions and renews certificates
+- **HTTPS enforcement**: HTTP traffic is redirected to HTTPS by the platform
+- **SSL termination**: handled by Azure Container Apps
 
-### **Security Headers**
+### Security headers
 
-- **HSTS**: HTTP Strict Transport Security prevents protocol downgrade attacks
-- **CSP**: Content Security Policy blocks XSS and code injection
-- **X-Frame-Options**: Prevents clickjacking attacks
-- **X-Content-Type-Options**: MIME sniffing protection
+- **HSTS**, **CSP**, **X-Frame-Options**, **X-Content-Type-Options**, Referrer and Permissions policies
 
-### **API Security**
+### API security
 
-- **API Key Authentication**: Secure endpoints require `X-API-Key` header
-- **CORS Policies**: Controlled cross-origin access
-- **Environment-based Configuration**: Production vs development security settings
+- **API key authentication**: `/ask` and `/chat` require the `X-API-Key` header
+- **CORS** limited to the app's origin
+- **Input validation**: request size limits, filter allow-lists and OData string escaping
+- **Secrets** only from environment variables. Settings objects never include keys in their `repr()`, and the scripts never print keys.
 
-## 🏃‍♂️ Quick Start
+## 🔄 CI/CD Pipeline
 
-### Prerequisites
+[.github/workflows/main.yml](.github/workflows/main.yml) runs on every push to `main`:
 
-- Azure subscription
-- GitHub account
-- Azure CLI installed
-- Docker Desktop (for local development)
+1. **Tests**: the offline pytest suite on Python 3.10; the build stops if it fails
+2. **Builds** the Docker image and pushes it to GHCR
+3. **Deploys** to Azure Container Apps with environment variables from secrets and repository variables
 
-### 1. Clone the Repository
+The retrieval settings come from optional **repository variables**. If they are unset, the deployment behaves as before:
 
-```bash
-git clone https://github.com/bpogorelc/CICD-RAG-Azure-Docker-GitHubActions.git
-cd CICD-RAG-Azure-Docker-GitHubActions
+| Variable | Default |
+| --- | --- |
+| `SEARCH_INDEX_NAME` | `demo-index` |
+| `RETRIEVAL_MODE` | `lexical` |
+| `EMBEDDING_DEPLOYMENT` | `text-embedding-3-small` |
+| `EMBEDDING_DIMENSIONS` | `1536` |
+
+Switch production to hybrid only after the hybrid index is filled:
+
+```powershell
+gh variable set SEARCH_INDEX_NAME --body "wine-ratings-hybrid"
+gh variable set RETRIEVAL_MODE --body "hybrid"
 ```
 
-### 2. Set Up Environment Variables
+Secrets:
 
-Create a `.env` file in the root directory:
-
-```env
-OPENAI_API_KEY=your_openai_api_key_here
-SEARCH_SERVICE_NAME=https://your-search-service.search.windows.net
-SEARCH_API_KEY=your_search_api_key_here
-SEARCH_INDEX_NAME=demo-index
-API_KEY=your_secure_api_key_here
-ENVIRONMENT=production
-```
-
-### 3. Configure GitHub Secrets
-
-Set up the following secrets in your GitHub repository:
-
-```bash
-gh secret set OPENAI_API_KEY --body "your_openai_api_key"
-gh secret set SEARCH_SERVICE_API_KEY --body "your_search_api_key"
-gh secret set API_KEY --body "your_secure_api_key"
+```powershell
+gh secret set OPENAI_API_KEY          # prompts for the value
+gh secret set SEARCH_SERVICE_API_KEY
+gh secret set API_KEY
 gh secret set ENVIRONMENT --body "production"
-gh secret set AZURE_CREDENTIALS --body "$(cat azure_credentials.json)"
-gh secret set PAT --body "your_github_personal_access_token"
+Get-Content azure_credentials.json -Raw | gh secret set AZURE_CREDENTIALS
+gh secret set PAT
 ```
 
-### 4. Deploy to Azure
+## 🐳 Docker
 
-Trigger the deployment workflow:
-
-```bash
-gh workflow run "Trigger auto deployment for rg1 container app"
+```powershell
+docker build -t wine-rag-app .
+# The container listens on port 80
+docker run -p 8000:80 --env-file .env wine-rag-app
 ```
 
-## 🧪 Testing the Deployed Application
+## 🧪 Testing the deployed application
 
-### **Live Demo Commands**
+```powershell
+$url = "https://rg1.bravesand-0daa5720.eastus.azurecontainerapps.io"
+Invoke-RestMethod "$url/health"
 
-```bash
-# Test health endpoint with security status
-curl https://rg1.bravesand-0daa5720.eastus.azurecontainerapps.io/health
+# Public endpoint
+Invoke-RestMethod -Method Post -Uri "$url/ask-public" -ContentType "application/json" `
+  -Body '{"message": "Recommend a wine for dinner with steak"}'
 
-# Test security configuration
-curl https://rg1.bravesand-0daa5720.eastus.azurecontainerapps.io/security-test
-
-# Public wine recommendation (no API key required)
-curl -X POST "https://rg1.bravesand-0daa5720.eastus.azurecontainerapps.io/ask-public" \
-  -H "Content-Type: application/json" \
-  -d '{"message": "What is the best Cabernet Sauvignon wine in Napa Valley?"}'
-
-# Secure wine recommendation (API key required)
-curl -X POST "https://rg1.bravesand-0daa5720.eastus.azurecontainerapps.io/ask" \
-  -H "Content-Type: application/json" \
-  -H "X-API-Key: wine-rag-secure-api-key-2024" \
-  -d '{"message": "Recommend a wine for dinner with steak"}'
-
-# Test authentication (should return 401)
-curl -X POST "https://rg1.bravesand-0daa5720.eastus.azurecontainerapps.io/ask" \
-  -H "Content-Type: application/json" \
-  -d '{"message": "Test without API key"}'
+# Protected endpoint: read the key from your environment, never hard-code it
+Invoke-RestMethod -Method Post -Uri "$url/ask" -ContentType "application/json" `
+  -Headers @{ "X-API-Key" = $env:API_KEY } -Body '{"message": "Recommend a wine for dinner with steak"}'
 ```
 
-### **Python API Testing**
-
-```python
-import requests
-
-url = "https://rg1.bravesand-0daa5720.eastus.azurecontainerapps.io"
-headers = {"X-API-Key": "wine-rag-secure-api-key-2024"}
-
-# Test health and security
-health = requests.get(f"{url}/health")
-security = requests.get(f"{url}/security-test")
-print(f"Health: {health.status_code} | Security: {security.json()['security_status']}")
-
-# Test public endpoint
-public_response = requests.post(
-    f"{url}/ask-public",
-    json={"message": "What is the best Cabernet Sauvignon?"}
-)
-print(f"Public API: {public_response.status_code}")
-
-# Test secure endpoint
-secure_response = requests.post(
-    f"{url}/ask",
-    json={"message": "What is the best Cabernet Sauvignon?"},
-    headers=headers
-)
-print(f"Secure API: {secure_response.status_code}")
-print(f"Response: {secure_response.json()['response'][:100]}...")
-```
-
-### **Web Interface**
-
-Visit your deployed app:
-
-```
-https://rg1.bravesand-0daa5720.eastus.azurecontainerapps.io
-```
-
-**Note**: API documentation (Swagger/OpenAPI) is disabled in production for security. For development access, set `ENVIRONMENT=development` in your environment variables.
-
-### **Example Queries**
-
-- "What is the best Cabernet Sauvignon wine in Napa Valley above 94 points?"
-- "Recommend a French Chardonnay under $50"
-- "Show me highly rated Pinot Noir from Oregon"
-- "What are the top-rated Italian wines?"
-- "Wine pairing for grilled salmon"
+`test_secure_webapp_complete.py` is a manual smoke test against the deployed app. It is not part of the pytest suite.
 
 ## 📁 Project Structure
 
 ```
 CICD-RAG-Azure-Docker-GitHubActions/
-├── .github/workflows/
-│   └── main.yml                     # CI/CD pipeline with security configs
-├── webapp/
-│   ├── main.py                      # Secure FastAPI application
-│   ├── test_deployed_RAG_app.ipynb  # Testing notebook
-│   └── requirements.txt             # Python dependencies
-├── examples/
-│   └── 1-setup-application/
-│       └── acs.ipynb               # RAG development notebook
-├── test_secure_webapp_complete.py  # Security testing script
-├── Dockerfile                      # Container configuration
-├── wine-ratings.csv               # Wine dataset (100K+ records)
-├── .env.example                   # Environment variables template
-└── README.md                      # This file
-```
-
-## 🔧 API Endpoints
-
-| Method | Endpoint         | Authentication       | Description                                   |
-| ------ | ---------------- | -------------------- | --------------------------------------------- |
-| `GET`  | `/`              | None                 | Root endpoint - API status with security info |
-| `GET`  | `/health`        | None                 | Health check with security status             |
-| `GET`  | `/security-test` | None                 | Security configuration details                |
-| `POST` | `/ask`           | **API Key Required** | Secure RAG endpoint for wine questions        |
-| `POST` | `/chat`          | **API Key Required** | Alternative secure chat endpoint              |
-| `POST` | `/ask-public`    | None                 | Public RAG endpoint for demos                 |
-
-### **Request Format**
-
-```json
-{
-  "message": "What is the best Cabernet Sauvignon wine in Napa Valley above 94 points?"
-}
-```
-
-### **Response Format**
-
-```json
-{
-  "response": "Based on our wine database, here are the top Cabernet Sauvignon recommendations from Napa Valley with ratings above 94 points..."
-}
-```
-
-### **Authentication**
-
-For secure endpoints, include the API key in headers:
-
-```bash
-X-API-Key: your-api-key-here
-```
-
-## 🔄 CI/CD Pipeline
-
-The GitHub Actions workflow automatically:
-
-1. **Builds** Docker image from source code
-2. **Pushes** image to GitHub Container Registry
-3. **Deploys** to Azure Container Apps
-4. **Configures** environment variables and security settings
-5. **Updates** container resources (2 CPU, 4GB RAM)
-
-### **Trigger Deployment**
-
-```bash
-# Manual trigger
-gh workflow run "Trigger auto deployment for rg1 container app"
-
-# Monitor deployment
-gh run watch
-
-# Check deployment status
-gh run list --workflow="main.yml"
-```
-
-## 🏗️ Local Development
-
-### **Run Locally with Docker**
-
-```bash
-# Build the image
-docker build -t wine-rag-app .
-
-# Run the container with environment file
-docker run -p 8000:8000 --env-file .env wine-rag-app
-```
-
-### **Run with Python**
-
-```bash
-# Install dependencies
-pip install -r webapp/requirements.txt
-
-# Run the FastAPI server
-cd webapp
-uvicorn main:app --host 0.0.0.0 --port 8000 --reload
-```
-
-**Local access**: http://localhost:8000 (API docs available in development mode)
-
-## 📊 Dataset
-
-The application uses a comprehensive wine dataset with:
-
-- **100,000+** wine reviews and ratings
-- **Regions**: Worldwide wine regions
-- **Varieties**: 100+ grape varieties
-- **Ratings**: Professional wine scores
-- **Tasting Notes**: Detailed flavor profiles
-
-## 🔍 RAG Implementation
-
-The RAG system combines:
-
-1. **Retrieval**: Azure Cognitive Search finds relevant wines using hybrid search
-2. **Augmentation**: Context is formatted for the AI model
-3. **Generation**: OpenAI GPT generates personalized recommendations
-
-### **Search Process**
-
-```python
-# Search wine database
-search_results = search_client.search(
-    search_text=user_query,
-    top=20,
-    select=["content"]
-)
-
-# Generate AI response with context
-completion = openai_client.chat.completions.create(
-    model="gpt-35-turbo-2",
-    messages=[
-        {"role": "system", "content": "Assistant helps find the best wine for your taste."},
-        {"role": "user", "content": user_query},
-        {"role": "assistant", "content": search_context}
-    ]
-)
+├── .github/workflows/main.yml       # test → build → deploy
+├── webapp/main.py                   # FastAPI app (security, endpoints)
+├── wine_rag/                        # shared retrieval package
+│   ├── config.py                    # settings from environment variables
+│   ├── grapes.py                    # grape derivation and synonyms
+│   ├── wine_data.py                 # CSV → documents, embedding text
+│   ├── index_schema.py              # hybrid index definition and compatibility checks
+│   ├── embeddings.py                # one embedder for documents and queries
+│   ├── filters.py                   # validated filters → OData
+│   ├── retrieval.py                 # lexical / vector / hybrid
+│   ├── rag.py                       # structured context, citations, no-result answers
+│   ├── evaluation.py                # nDCG@k, labels, percentiles
+│   └── retry.py                     # backoff for transient errors
+├── scripts/
+│   ├── ingest_hybrid_index.py       # create and fill the hybrid index
+│   └── evaluate_retrieval.py        # compare retrieval modes
+├── evaluation/                      # queries, label file, labelling guide
+├── tests/                           # offline pytest suite
+├── examples/1-setup-application/acs.ipynb  # original exploration notebook
+├── requirements.txt / requirements-dev.txt
+├── Dockerfile
+├── wine-ratings.csv                 # 32,780 wines
+└── .env.example
 ```
 
 ## 🚨 Troubleshooting
 
-### **Common Issues**
-
-1. **500 Internal Server Error**
-
-   - Check environment variables are set correctly in Azure Container Apps
-   - Verify Azure services (OpenAI, Cognitive Search) are accessible
-   - Check container logs for client initialization errors
-
-2. **401 Unauthorized**
-
-   - Ensure API key is included in `X-API-Key` header for secure endpoints
-   - Verify API key matches the configured value
-   - Use public endpoints (`/ask-public`) for testing without authentication
-
-3. **HTTPS Redirect Loops**
-   - Ensure `HTTPSRedirectMiddleware` is not enabled (Azure handles HTTPS redirect)
-   - Check that Azure Container Apps HTTPS is properly configured
-
-### **Debug Commands**
-
-```bash
-# Check container logs
-az containerapp logs show --name rg1 --resource-group rg1 --follow
-
-# Test endpoints
-curl https://rg1.bravesand-0daa5720.eastus.azurecontainerapps.io/health
-curl https://rg1.bravesand-0daa5720.eastus.azurecontainerapps.io/security-test
-
-# Check workflow status
-gh run list --workflow="main.yml"
-gh run view --log
-
-# Test security headers
-curl -I https://rg1.bravesand-0daa5720.eastus.azurecontainerapps.io/health
-```
-
-### **Security Testing**
-
-Run the comprehensive security test:
-
-```bash
-python test_secure_webapp_complete.py
-```
-
-Expected output:
-
-- ✅ Health: 200 | API Key: yes | Env: production
-- ✅ Public API: 200
-- ✅ No Auth: 401 (properly secured)
-- ✅ With Auth: 200 (authentication working)
-- ✅ Security Headers: implemented
+1. **400 "Azure AI Search rejected the query"**: grape/region filters or vector/hybrid mode used against `demo-index`. Point `SEARCH_INDEX_NAME` at the hybrid index.
+2. **400 "requires EMBEDDING_DEPLOYMENT"**: set `EMBEDDING_DEPLOYMENT` for vector or hybrid mode.
+3. **Ingestion: "incompatible schema … will not be modified"**: the target index exists with other fields or embedding settings. Choose a new `HYBRID_SEARCH_INDEX_NAME`.
+4. **"embedding has N dimensions but EMBEDDING_DIMENSIONS is M"**: the deployment does not match the configured dimensions.
+5. **401 Unauthorized**: missing or wrong `X-API-Key` on `/ask` or `/chat`.
+6. **`UnicodeEncodeError` on Windows**: run `$env:PYTHONUTF8 = "1"`.
+7. **500 errors after deployment**: check the container logs with `az containerapp logs show --name rg1 --resource-group rg1 --follow`.
 
 ## 🤝 Contributing
 
 1. Fork the repository
 2. Create a feature branch (`git checkout -b feature/amazing-feature`)
-3. Commit your changes (`git commit -m 'Add amazing feature'`)
-4. Push to the branch (`git push origin feature/amazing-feature`)
-5. Open a Pull Request
+3. Run `python -m pytest -q`
+4. Commit your changes and open a Pull Request
 
 ## 📝 License
 
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
-
-## 🙏 Acknowledgments
-
-- OpenAI for GPT models
-- Azure Cognitive Services team
-- Wine rating data providers
-- FastAPI and Docker communities
+This project is licensed under the MIT License.
 
 ## 📧 Contact
 
 **Bogdan Pogorelc** - [GitHub](https://github.com/bpogorelc)
 
 Project Link: [https://github.com/bpogorelc/CICD-RAG-Azure-Docker-GitHubActions](https://github.com/bpogorelc/CICD-RAG-Azure-Docker-GitHubActions)
-
----
-
-**🍷🔒 Cheers to secure, intelligent wine recommendations! 🥂✨**

@@ -14,7 +14,25 @@ env:
   AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
 
 jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout to the branch
+        uses: actions/checkout@v4
+
+      - name: Set up Python (same version as the Docker image)
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      - name: Run offline tests (Azure and OpenAI clients are mocked)
+        run: |
+          pip install -r requirements-dev.txt
+          python -m pytest -q
+
   build:
+    needs: test
     runs-on: ubuntu-latest
 
     steps:
@@ -44,7 +62,9 @@ jobs:
         uses: azure/CLI@v1
         with:
           inlineScript: |
-            # Update container app with new image and environment variables
+            # Update container app with new image and environment variables.
+            # Retrieval settings come from repository variables; the defaults
+            # keep the original behaviour (lexical search on demo-index).
             az containerapp update \
               --name rg1 \
               --resource-group rg1 \
@@ -53,7 +73,10 @@ jobs:
                 OPENAI_API_KEY="${{ secrets.OPENAI_API_KEY }}" \
                 SEARCH_API_KEY="${{ secrets.SEARCH_SERVICE_API_KEY }}" \
                 SEARCH_SERVICE_NAME="https://demo-bogdan-search.search.windows.net" \
-                SEARCH_INDEX_NAME="demo-index" \
+                SEARCH_INDEX_NAME="${{ vars.SEARCH_INDEX_NAME || 'demo-index' }}" \
+                RETRIEVAL_MODE="${{ vars.RETRIEVAL_MODE || 'lexical' }}" \
+                EMBEDDING_DEPLOYMENT="${{ vars.EMBEDDING_DEPLOYMENT || 'text-embedding-3-small' }}" \
+                EMBEDDING_DIMENSIONS="${{ vars.EMBEDDING_DIMENSIONS || '1536' }}" \
                 API_KEY="${{ secrets.API_KEY }}" \
                 ENVIRONMENT="${{ secrets.ENVIRONMENT }}" \
               --cpu 2.0 \
