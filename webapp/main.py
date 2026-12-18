@@ -33,7 +33,7 @@ app = FastAPI(
 app.add_middleware(
     TrustedHostMiddleware, 
     allowed_hosts=[
-        "rg1.bravesand-0daa5720.eastus.azurecontainerapps.io", 
+        "rg1.jollysea-f7b1fbf9.eastus.azurecontainerapps.io", 
         "localhost", 
         "127.0.0.1",
         "*.azurecontainerapps.io"
@@ -44,7 +44,7 @@ app.add_middleware(
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
-        "https://rg1.bravesand-0daa5720.eastus.azurecontainerapps.io",
+        "https://rg1.jollysea-f7b1fbf9.eastus.azurecontainerapps.io",
         "https://localhost:8000" if os.getenv("ENVIRONMENT") != "production" else ""
     ],
     allow_credentials=True,

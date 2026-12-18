@@ -95,15 +95,13 @@ def answer_question(openai_client: OpenAI, chat_deployment: str, retriever: Wine
         {"role": "system", "content": build_context(retrieval.hits, filters)},
         {"role": "user", "content": message},
     ]
+    # GPT-5 family (reasoning) models: no temperature/top_p/penalties, and the
+    # output limit is max_completion_tokens, which also covers reasoning tokens.
     completion = openai_client.chat.completions.create(
         model=chat_deployment,
         messages=messages,
-        temperature=0.7,
-        max_tokens=4096,
-        top_p=0.95,
-        frequency_penalty=0,
-        presence_penalty=0,
-        stop=None,
+        max_completion_tokens=4096,
+        reasoning_effort="low",
     )
     text = completion.choices[0].message.content or ""
     return RagAnswer(response=text, retrieval=retrieval, cited_ids=extract_cited_ids(text, retrieval.hits))

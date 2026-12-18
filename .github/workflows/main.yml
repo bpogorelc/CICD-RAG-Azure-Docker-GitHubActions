@@ -34,50 +34,58 @@ jobs:
   build:
     needs: test
     runs-on: ubuntu-latest
+    # GITHUB_TOKEN pushes the image to ghcr.io, so no personal access token can expire
+    permissions:
+      contents: read
+      packages: write
 
     steps:
       - name: Checkout to the branch
-        uses: actions/checkout@v2
+        uses: actions/checkout@v4
 
       - name: Azure Login
-        uses: azure/login@v1
+        uses: azure/login@v2
         with:
           creds: ${{ secrets.AZURE_CREDENTIALS }}
 
       - name: Login to GitHub Container Registry
-        uses: docker/login-action@v1
+        uses: docker/login-action@v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
-          password: ${{ secrets.PAT }}
+          password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build and push container image to registry
-        uses: docker/build-push-action@v2
+        uses: docker/build-push-action@v6
         with:
           push: true
           tags: ghcr.io/bpogorelc/cicd-rag-azure-docker-githubactions:${{ github.sha }}
           file: ./Dockerfile
 
       - name: Deploy to Azure Container Apps
-        uses: azure/CLI@v1
+        uses: azure/cli@v2
         with:
           inlineScript: |
             # Update container app with new image and environment variables.
-            # Retrieval settings come from repository variables; the defaults
-            # keep the original behaviour (lexical search on demo-index).
+            # Azure endpoints and deployment names come from repository
+            # variables, so recreated resources need no code change.
             az containerapp update \
-              --name rg1 \
-              --resource-group rg1 \
+              --name "${{ vars.CONTAINER_APP_NAME || 'rg1' }}" \
+              --resource-group "${{ vars.RESOURCE_GROUP || 'rg1' }}" \
               --image ghcr.io/bpogorelc/cicd-rag-azure-docker-githubactions:${{ github.sha }} \
               --set-env-vars \
                 OPENAI_API_KEY="${{ secrets.OPENAI_API_KEY }}" \
+                OPENAI_BASE_URL="${{ vars.OPENAI_BASE_URL }}" \
+                CHAT_DEPLOYMENT="${{ vars.CHAT_DEPLOYMENT }}" \
                 SEARCH_API_KEY="${{ secrets.SEARCH_SERVICE_API_KEY }}" \
-                SEARCH_SERVICE_NAME="https://demo-bogdan-search.search.windows.net" \
+                SEARCH_SERVICE_NAME="${{ vars.SEARCH_SERVICE_NAME }}" \
                 SEARCH_INDEX_NAME="${{ vars.SEARCH_INDEX_NAME || 'demo-index' }}" \
                 RETRIEVAL_MODE="${{ vars.RETRIEVAL_MODE || 'lexical' }}" \
                 EMBEDDING_DEPLOYMENT="${{ vars.EMBEDDING_DEPLOYMENT || 'text-embedding-3-small' }}" \
                 EMBEDDING_DIMENSIONS="${{ vars.EMBEDDING_DIMENSIONS || '1536' }}" \
                 API_KEY="${{ secrets.API_KEY }}" \
                 ENVIRONMENT="${{ secrets.ENVIRONMENT }}" \
-              --cpu 2.0 \
-              --memory 4.0Gi
+              --cpu 0.5 \
+              --memory 1.0Gi \
+              --min-replicas 0 \
+              --max-replicas 1

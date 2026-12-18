@@ -40,7 +40,7 @@ A CI/CD pipeline that deploys a **secure wine recommendation RAG** (Retrieval Au
 | Component      | Technology                                         |
 | -------------- | -------------------------------------------------- |
 | **Backend**    | FastAPI (Python 3.10+)                             |
-| **Generation** | Azure OpenAI chat deployment (`gpt-35-turbo-2`)    |
+| **Generation** | Azure OpenAI chat deployment (`gpt-5.4-mini`)      |
 | **Embeddings** | Azure OpenAI `text-embedding-3-small` (1536 dims)  |
 | **Search**     | Azure AI Search (`azure-search-documents` 12.0.0)  |
 | **Data**       | `wine-ratings.csv`: 32,780 wines                   |
@@ -163,8 +163,8 @@ Existing clients can keep reading `response`. The other fields are new.
 | Resource | Used for | Notes |
 | --- | --- | --- |
 | **Azure AI Search** service (e.g. `demo-bogdan-search`) | the original index and the new hybrid index | Creating an index and uploading documents need an **admin key**. A new index needs a free index slot (the Free tier allows 3). Vectors at 1536 dims take ~6 KB per wine: ~6 MB for 1,000 wines, ~200 MB for all 32,780. Check the vector index quota under *Search service → Usage* before a full load. |
-| **Azure OpenAI** resource (e.g. `bogda-mflnsc12-eastus2`) | chat **and** embeddings, through the `/openai/v1/` endpoint and one key | needs two deployments: below |
-| Chat deployment `gpt-35-turbo-2` | answer generation | already in use |
+| **Azure OpenAI** resource (e.g. `bogdan-wine-openai`) | chat **and** embeddings, through the `/openai/v1/` endpoint and one key | needs two deployments: below |
+| Chat deployment `gpt-5.4-mini` | answer generation | already in use |
 | **Embedding deployment** `text-embedding-3-small` | document and query vectors | new: see below |
 | Azure Container Apps (`rg1`) + GHCR | hosting | unchanged |
 
@@ -194,7 +194,7 @@ Copy [.env.example](.env.example) to `.env` in the repository root. `.env` is gi
 | --- | --- | --- | --- |
 | `OPENAI_API_KEY` | yes | – | Azure OpenAI key |
 | `OPENAI_BASE_URL` | no | the current resource's `/openai/v1/` URL | Azure OpenAI v1 endpoint |
-| `CHAT_DEPLOYMENT` | no | `gpt-35-turbo-2` | chat deployment name |
+| `CHAT_DEPLOYMENT` | no | `gpt-5.4-mini` | chat deployment name |
 | `EMBEDDING_DEPLOYMENT` | for vector/hybrid/ingestion | – | embedding deployment name |
 | `EMBEDDING_DIMENSIONS` | no | `1536` | must match the index |
 | `SEARCH_SERVICE_NAME` | yes | `https://demo-bogdan-search.search.windows.net` | Azure AI Search endpoint |
@@ -340,7 +340,7 @@ docker run -p 8000:80 --env-file .env wine-rag-app
 ## 🧪 Testing the deployed application
 
 ```powershell
-$url = "https://rg1.bravesand-0daa5720.eastus.azurecontainerapps.io"
+$url = "https://rg1.jollysea-f7b1fbf9.eastus.azurecontainerapps.io"
 Invoke-RestMethod "$url/health"
 
 # Public endpoint

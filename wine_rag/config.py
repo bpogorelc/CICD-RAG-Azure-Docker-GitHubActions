@@ -11,11 +11,11 @@ from typing import Mapping, Optional
 RETRIEVAL_MODES = ("lexical", "vector", "hybrid")
 
 # Defaults that keep the existing deployment working unchanged.
-DEFAULT_OPENAI_BASE_URL = "https://bogda-mflnsc12-eastus2.cognitiveservices.azure.com/openai/v1/"
+DEFAULT_OPENAI_BASE_URL = "https://bogdan-wine-openai.openai.azure.com/openai/v1/"
 DEFAULT_SEARCH_ENDPOINT = "https://demo-bogdan-search.search.windows.net"
 DEFAULT_SEARCH_INDEX = "demo-index"
 DEFAULT_HYBRID_INDEX = "wine-ratings-hybrid"
-DEFAULT_CHAT_DEPLOYMENT = "gpt-35-turbo-2"
+DEFAULT_CHAT_DEPLOYMENT = "gpt-5.4-mini"
 DEFAULT_EMBEDDING_DIMENSIONS = 1536
 
 

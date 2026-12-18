@@ -131,7 +131,7 @@ def test_existing_deployment_defaults_are_preserved():
     settings = Settings.from_env({"OPENAI_API_KEY": "k", "SEARCH_API_KEY": "k"})
     assert settings.retrieval_mode == "lexical"
     assert settings.search_index_name == "demo-index"
-    assert settings.chat_deployment == "gpt-35-turbo-2"
+    assert settings.chat_deployment == "gpt-5.4-mini"
 
 
 def test_invalid_retrieval_mode_setting_fails_fast():
