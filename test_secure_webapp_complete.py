@@ -1,6 +1,6 @@
 import requests
 
-url = "https://rg1.bravesand-0daa5720.eastus.azurecontainerapps.io"
+url = "https://rg1.jollysea-f7b1fbf9.eastus.azurecontainerapps.io"
 
 print("🔧 Testing Secure Wine RAG API")
 print("=" * 50)

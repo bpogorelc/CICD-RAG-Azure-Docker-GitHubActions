@@ -47,6 +47,22 @@ def test_answer_returns_sources_and_citations():
     assert messages[2]["content"] == "a red"
 
 
+def test_chat_call_uses_reasoning_model_parameters():
+    search_client = MagicMock()
+    search_client.search.return_value = iter([search_result("12")])
+    openai_client = MagicMock()
+    openai_client.chat.completions.create.return_value = fake_completion("Try [wine:12].")
+
+    answer_question(openai_client, "gpt-5.4-mini", WineRetriever(search_client), "a red", "lexical")
+
+    kwargs = openai_client.chat.completions.create.call_args.kwargs
+    assert kwargs["model"] == "gpt-5.4-mini"
+    assert kwargs["max_completion_tokens"] == 4096
+    # Rejected by GPT-5 family models with HTTP 400
+    for unsupported in ("max_tokens", "temperature", "top_p", "frequency_penalty", "presence_penalty"):
+        assert unsupported not in kwargs
+
+
 def test_no_results_explains_constraints_without_calling_the_model():
     search_client = MagicMock()
     search_client.search.return_value = iter([])
