@@ -32,7 +32,7 @@ A CI/CD pipeline that deploys a **secure wine recommendation RAG** (Retrieval Au
 - **🎯 Validated filters**: minimum rating (a numeric `ge` filter), grape and region, applied to every mode.
 - **📎 Grounded answers**: the model gets structured context with stable wine IDs. Answers return the retrieved `sources` and the `cited_source_ids`. When nothing matches your constraints, the API says so instead of guessing.
 - **🧪 Offline tests**: Azure AI Search and OpenAI are mocked. These tests run in CI before every build.
-- **📏 Evaluation**: compares the three modes on latency, and on nDCG@10 once relevance labels exist.
+- **📏 Evaluation**: compares the three modes on graded relevance (nDCG@10 over 244 judgements) and latency; see [Results](#results).
 - **🔒 Security**: HSTS, CSP and other security headers, API-key authentication, and secrets taken only from environment variables.
 
 ## 🛠️ Tech Stack
@@ -263,7 +263,7 @@ Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/ask-public -ContentTyp
 
 ## 📏 Evaluation
 
-[scripts/evaluate_retrieval.py](scripts/evaluate_retrieval.py) runs the queries in [evaluation/queries.jsonl](evaluation/queries.jsonl) against the hybrid index in each mode. It reports nDCG@10 (only for queries with manual labels), the share of judged results, and p50/p95/mean latency, split into embedding and search time. [evaluation/relevance_labels.csv](evaluation/relevance_labels.csv) ships **without labels**. See [evaluation/README.md](evaluation/README.md) for the 0–3 scale and the labelling workflow.
+[scripts/evaluate_retrieval.py](scripts/evaluate_retrieval.py) runs the queries in [evaluation/queries.jsonl](evaluation/queries.jsonl) against the hybrid index in each mode. It reports nDCG@10 (only for queries with manual labels), the share of judged results, and p50/p95/mean latency, split into embedding and search time. [evaluation/relevance_labels.csv](evaluation/relevance_labels.csv) holds 244 graded judgements (see [Results](#results) for how they were made). See [evaluation/README.md](evaluation/README.md) for the 0–3 scale and the labelling workflow.
 
 ```powershell
 # Latency for all three modes and a pool of results to label (paid: one embedding per vector/hybrid query)
@@ -273,7 +273,34 @@ Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/ask-public -ContentTyp
 .\.venv\Scripts\python.exe scripts\evaluate_retrieval.py --labels evaluation\relevance_labels.csv --repeats 3 --output evaluation\results\run2.json
 ```
 
-No relevance or latency results are claimed in this README: run the evaluation to get them.
+### Results
+
+Run on 2026-12-18 against the deployed setup: Azure AI Search Free tier, index `wine-ratings-hybrid` with the **first 1,000 of 32,780 wines**, `text-embedding-3-small` at 1536 dimensions, top 10, RRF over 50 vector candidates. Latency is the median (p50) and p95 of 3 timed runs per query from a client in Europe to Azure East US, so compare modes with each other rather than reading the numbers as absolute.
+
+| Mode | nDCG@10 | judged@10 | p50 | p95 | of which embedding |
+| --- | --- | --- | --- | --- | --- |
+| **Hybrid (BM25 + vector, RRF)** | **0.699** | 100% | 395 ms | 515 ms | 258 ms |
+| Lexical (BM25) | 0.676 | 100% | 117 ms | 123 ms | – |
+| Vector | 0.653 | 100% | 388 ms | 496 ms | 262 ms |
+
+Per query, the modes fail in different places, which is the case for hybrid:
+
+| Query type | Example | Lexical | Vector | Hybrid |
+| --- | --- | --- | --- | --- |
+| Exact name | q05 "Barolo" | 1.000 | 0.883 | 1.000 |
+| Grape + region filters | q06 Oregon Pinot Noir | 0.901 | 0.593 | 0.843 |
+| Descriptive, no keywords | q10 "light, fruity red wine to serve slightly chilled" | 0.023 | 0.674 | 0.255 |
+| Occasion | q14 "dry rosé for a summer picnic" | 0.755 | 0.974 | 0.953 |
+| Style | q12 "earthy Old World red with leather and tobacco" | 0.131 | 0.323 | 0.390 |
+| Rating in the text | q01 "... above 94 points" | 0.342 | 0.243 | 0.118 |
+
+- Lexical wins on names and appellations, vector on descriptive and occasion queries. Hybrid is close to the better of the two on most queries and is the best on average, but the margin over BM25 (+0.023) is small for 13 queries: treat it as a direction, not a proven gain.
+- No mode understands a rating written in the question (q01); the same request with an explicit `min_rating` filter (q02) scores 1.0 in every mode. Extracting filters from the question is the obvious next step.
+- Vector and hybrid pay about 260 ms per query for embedding the question.
+
+**How the labels were made.** The 244 judgements cover the union of the top 10 from all three modes for the 14 queries (pooling), so judged@10 is 100%. They were drafted by an LLM (Claude) from each wine's name, grape, region, rating and full tasting notes, blind to which mode retrieved it and at what rank, using the scale in [evaluation/README.md](evaluation/README.md), with a one-line reason per judgement in the `comment` column. The repository author reviewed all of them and changed none. They are a single labeller's judgement, not a multi-annotator gold set.
+
+**Limits.** 1,000 wines, 14 queries (13 scored: the subset contains no Brunello di Montalcino, so q08 has no relevant wine and is excluded), one labeller. Re-run on the full dataset and more queries before drawing firm conclusions.
 
 ## 🔒 Security Features
 
