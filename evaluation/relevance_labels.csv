@@ -1,1 +1,245 @@
 query_id,wine_id,relevance,labeler,comment
+q01,267,3,claude-draft,Napa Cabernet rated >94
+q01,772,3,claude-draft,Napa Cabernet rated >94
+q01,770,2,claude-draft,Napa Cabernet at 94: borderline rating
+q01,773,2,claude-draft,Napa Cabernet at 94: borderline rating
+q01,324,1,claude-draft,Napa Cabernet but 92-93 points
+q01,492,1,claude-draft,Napa Cabernet but 92-93 points
+q01,495,1,claude-draft,Napa Cabernet but 92-93 points
+q01,525,1,claude-draft,Napa Cabernet but 92-93 points
+q01,527,1,claude-draft,Napa Cabernet but 92-93 points
+q01,971,1,claude-draft,Napa Cabernet but 92-93 points
+q01,20,0,claude-draft,Napa Cabernet at 90-91: violates >94
+q01,22,0,claude-draft,Chilean Cabernet: wrong region
+q01,30,0,claude-draft,Napa Cabernet at 90-91: violates >94
+q01,250,0,claude-draft,Pinot Noir: wrong grape
+q01,356,0,claude-draft,Napa Cabernet at 90-91: violates >94
+q01,468,0,claude-draft,Knights Valley (Sonoma): wrong region
+q01,471,0,claude-draft,Napa Cabernet at 90-91: violates >94
+q01,524,0,claude-draft,Napa Cabernet at 90-91: violates >94
+q02,267,3,claude-draft,"Napa Cabernet >=95, matches all filters"
+q02,772,3,claude-draft,"Napa Cabernet >=95, matches all filters"
+q03,25,3,claude-draft,full/dense red with dark fruit and chocolate
+q03,31,3,claude-draft,full/dense red with dark fruit and chocolate
+q03,43,3,claude-draft,full/dense red with dark fruit and chocolate
+q03,926,3,claude-draft,full/dense red with dark fruit and chocolate
+q03,931,3,claude-draft,full/dense red with dark fruit and chocolate
+q03,946,3,claude-draft,full/dense red with dark fruit and chocolate
+q03,951,3,claude-draft,full/dense red with dark fruit and chocolate
+q03,956,3,claude-draft,full/dense red with dark fruit and chocolate
+q03,963,3,claude-draft,full/dense red with dark fruit and chocolate
+q03,966,3,claude-draft,full/dense red with dark fruit and chocolate
+q03,41,2,claude-draft,"powerful dark-fruited Shiraz, no chocolate"
+q03,50,2,claude-draft,"dark fruit and chocolate but soft, sweet style"
+q03,151,2,claude-draft,"powerful dark red, mint-chocolate notes, not classic"
+q03,152,2,claude-draft,"powerful dark red, mint-chocolate notes, not classic"
+q03,370,2,claude-draft,"dark fruit, meat pairing, no chocolate"
+q03,576,2,claude-draft,Cornas for grilled red meat; no tasting notes
+q03,581,2,claude-draft,"black berries, beef pairing, no chocolate"
+q03,858,2,claude-draft,"rich full-bodied Amarone for red meats, no chocolate"
+q03,859,2,claude-draft,"rich full-bodied Amarone for red meats, no chocolate"
+q03,860,2,claude-draft,"rich full-bodied Amarone for red meats, no chocolate"
+q03,880,2,claude-draft,"full-bodied, steak pairing, coffee not chocolate"
+q03,821,1,claude-draft,"mellow, red-fruited Bordeaux: not full-bodied"
+q04,330,3,claude-draft,refreshing acidity and minerality
+q04,396,3,claude-draft,"minerality, pairs with shellfish"
+q04,528,3,claude-draft,"dry, crisp, pairs with oysters"
+q04,661,3,claude-draft,"Chablis: mineral, flinty, precise"
+q04,830,3,claude-draft,"crisp mineral finish, shellfish"
+q04,45,2,claude-draft,"crisp and zesty, no minerality"
+q04,73,2,claude-draft,"mineral notes, more fruity than crisp"
+q04,78,2,claude-draft,"mineral notes, more fruity than crisp"
+q04,79,2,claude-draft,"mineral notes, more fruity than crisp"
+q04,80,2,claude-draft,"mineral notes, more fruity than crisp"
+q04,81,2,claude-draft,"mineral notes, more fruity than crisp"
+q04,328,2,claude-draft,"limestone hints, citrus, not clearly crisp"
+q04,329,2,claude-draft,"crisp and refreshing, no minerality"
+q04,373,2,claude-draft,"crisp aromatic blend, no minerality"
+q04,395,2,claude-draft,"racy, citrus, some richness"
+q04,404,2,claude-draft,crisp but luscious; rich seafood
+q04,978,2,claude-draft,"mineral and crisp, ripe tropical fruit"
+q04,16,1,claude-draft,crisp and mineral but off-dry finish
+q04,82,1,claude-draft,"ripe, concentrated, lush: not crisp"
+q04,327,1,claude-draft,no crisp or mineral character described
+q04,551,1,claude-draft,"rich, toasted white Burgundy"
+q05,192,3,claude-draft,Barolo
+q05,194,3,claude-draft,Barolo
+q05,195,3,claude-draft,Barolo
+q05,196,3,claude-draft,Barolo
+q05,202,3,claude-draft,Barolo
+q05,203,3,claude-draft,Barolo
+q05,204,3,claude-draft,Barolo
+q05,205,3,claude-draft,Barolo
+q05,741,3,claude-draft,Barolo
+q05,742,3,claude-draft,Barolo
+q05,743,3,claude-draft,Barolo
+q05,747,3,claude-draft,Barolo
+q05,748,3,claude-draft,Barolo
+q05,752,3,claude-draft,Barolo
+q05,754,3,claude-draft,Barolo
+q05,755,3,claude-draft,Barolo
+q05,756,3,claude-draft,Barolo
+q05,761,3,claude-draft,Barolo
+q05,766,3,claude-draft,Barolo
+q05,723,1,claude-draft,"Barbaresco: same grape, not Barolo"
+q05,725,1,claude-draft,"Barbaresco: same grape, not Barolo"
+q06,90,3,claude-draft,Oregon Pinot with cherry and earth
+q06,91,3,claude-draft,Oregon Pinot with cherry and earth
+q06,94,3,claude-draft,Oregon Pinot with cherry and earth
+q06,334,3,claude-draft,Oregon Pinot with cherry and earth
+q06,336,2,claude-draft,"cherry and earth but lush, not elegant"
+q06,405,2,claude-draft,"elegant Oregon Pinot, raspberry not cherry, no earth"
+q06,410,2,claude-draft,"elegant Oregon Pinot, raspberry not cherry, no earth"
+q06,411,2,claude-draft,"elegant Oregon Pinot, raspberry not cherry, no earth"
+q06,412,2,claude-draft,"elegant Oregon Pinot, raspberry not cherry, no earth"
+q06,415,2,claude-draft,"elegant Oregon Pinot, raspberry not cherry, no earth"
+q06,446,2,claude-draft,"elegant, candied cherry, no earth"
+q06,455,2,claude-draft,"elegant, candied cherry, no earth"
+q06,731,2,claude-draft,cherry but big and concentrated
+q06,782,2,claude-draft,"cherry notes, smooth, no earth"
+q06,338,1,claude-draft,"rosé of Pinot Noir, not a red"
+q06,781,1,claude-draft,"caramel/mocha, rich: not elegant"
+q07,60,3,claude-draft,sparkling wine
+q07,61,3,claude-draft,sparkling wine
+q07,239,3,claude-draft,sparkling wine
+q07,349,3,claude-draft,sparkling wine
+q07,350,3,claude-draft,sparkling wine
+q07,478,3,claude-draft,sparkling wine
+q07,687,3,claude-draft,sparkling wine
+q07,925,3,claude-draft,sparkling wine
+q07,16,0,claude-draft,still wine
+q07,45,0,claude-draft,still wine
+q07,268,0,claude-draft,still wine
+q07,387,0,claude-draft,still wine
+q07,491,0,claude-draft,still wine
+q07,850,0,claude-draft,still wine
+q08,190,0,claude-draft,not Brunello di Montalcino
+q08,642,0,claude-draft,not Brunello di Montalcino
+q08,725,0,claude-draft,not Brunello di Montalcino
+q08,747,0,claude-draft,not Brunello di Montalcino
+q08,761,0,claude-draft,not Brunello di Montalcino
+q08,762,0,claude-draft,not Brunello di Montalcino
+q08,859,0,claude-draft,not Brunello di Montalcino
+q08,948,0,claude-draft,not Brunello di Montalcino
+q08,968,0,claude-draft,not Brunello di Montalcino
+q08,970,0,claude-draft,not Brunello di Montalcino
+q09,32,2,claude-draft,"Australian Shiraz, spice but not pepper"
+q09,33,2,claude-draft,"Australian Shiraz, spice but not pepper"
+q09,34,2,claude-draft,"Australian Shiraz, spice but not pepper"
+q09,35,2,claude-draft,"Australian Shiraz, spice but not pepper"
+q09,37,2,claude-draft,"Australian Shiraz, spice but not pepper"
+q09,38,2,claude-draft,"Australian Shiraz, no pepper described"
+q09,39,2,claude-draft,"Australian Shiraz, no pepper described"
+q09,40,2,claude-draft,"Australian Shiraz, no pepper described"
+q09,41,2,claude-draft,"Australian Shiraz, no pepper described"
+q09,42,2,claude-draft,"Australian Shiraz, no pepper described"
+q09,43,2,claude-draft,"Australian Shiraz, no pepper described"
+q09,493,2,claude-draft,"Australian Shiraz, no pepper described"
+q09,844,1,claude-draft,"Cabernet-Shiraz blend, medium body"
+q09,845,0,claude-draft,Chardonnay
+q09,846,0,claude-draft,Chardonnay
+q10,912,3,claude-draft,"light, fresh, cherry Valpolicella"
+q10,913,3,claude-draft,"light, fresh, cherry Valpolicella"
+q10,914,3,claude-draft,"light, fresh, cherry Valpolicella"
+q10,915,3,claude-draft,"light, fresh, cherry Valpolicella"
+q10,381,2,claude-draft,"delicate Pinot Noir, ripe cherry"
+q10,472,2,claude-draft,"fresh acidity, soft tannins, red fruit"
+q10,21,1,claude-draft,"jammy, sweet, oaky: not light"
+q10,50,1,claude-draft,"jammy, sweet, oaky: not light"
+q10,718,1,claude-draft,fruity but tannic Nebbiolo
+q10,719,1,claude-draft,fruity but tannic Nebbiolo
+q10,720,1,claude-draft,fruity but tannic Nebbiolo
+q10,721,1,claude-draft,fruity but tannic Nebbiolo
+q10,726,1,claude-draft,fruity but tannic Nebbiolo
+q10,16,0,claude-draft,white wine
+q10,45,0,claude-draft,white wine
+q10,139,0,claude-draft,white wine
+q10,150,0,claude-draft,powerful or savoury red
+q10,151,0,claude-draft,powerful or savoury red
+q10,152,0,claude-draft,powerful or savoury red
+q10,355,0,claude-draft,powerful or savoury red
+q10,370,0,claude-draft,powerful or savoury red
+q10,371,0,claude-draft,powerful or savoury red
+q10,664,0,claude-draft,white wine
+q10,696,0,claude-draft,white wine
+q10,847,0,claude-draft,white wine
+q10,934,0,claude-draft,white wine
+q10,982,0,claude-draft,white wine
+q10,983,0,claude-draft,white wine
+q11,271,2,claude-draft,"dessert wine, raisin/caramel not honey/apricot"
+q11,16,1,claude-draft,"apricot, sweet-tart finish, not a dessert wine"
+q11,17,1,claude-draft,"apricot, sweet-tart finish, not a dessert wine"
+q11,18,1,claude-draft,"apricot, sweet-tart finish, not a dessert wine"
+q11,241,1,claude-draft,apricot and honey but a dry table Chardonnay
+q11,242,1,claude-draft,apricot and honey but a dry table Chardonnay
+q11,243,1,claude-draft,apricot and honey but a dry table Chardonnay
+q11,677,1,claude-draft,"apricot, hint of sweetness, dry Chablis"
+q11,21,0,claude-draft,not a dessert wine
+q11,240,0,claude-draft,not a dessert wine
+q11,245,0,claude-draft,not a dessert wine
+q11,247,0,claude-draft,not a dessert wine
+q11,268,0,claude-draft,not a dessert wine
+q11,373,0,claude-draft,not a dessert wine
+q11,387,0,claude-draft,not a dessert wine
+q11,388,0,claude-draft,not a dessert wine
+q11,389,0,claude-draft,not a dessert wine
+q11,392,0,claude-draft,not a dessert wine
+q11,472,0,claude-draft,not a dessert wine
+q11,479,0,claude-draft,not a dessert wine
+q11,490,0,claude-draft,not a dessert wine
+q12,119,2,claude-draft,Old World (Ribera) red with tobacco
+q12,121,2,claude-draft,Old World (Ribera) red with tobacco
+q12,151,1,claude-draft,"Old World red, no earth/leather/tobacco"
+q12,164,1,claude-draft,"Old World red, no earth/leather/tobacco"
+q12,168,1,claude-draft,"Old World red, no earth/leather/tobacco"
+q12,505,1,claude-draft,"Old World red, no earth/leather/tobacco"
+q12,521,1,claude-draft,"Old World red, no earth/leather/tobacco"
+q12,220,0,claude-draft,New World: violates Old World
+q12,298,0,claude-draft,New World: violates Old World
+q12,299,0,claude-draft,New World: violates Old World
+q12,370,0,claude-draft,New World: violates Old World
+q12,384,0,claude-draft,New World: violates Old World
+q12,494,0,claude-draft,New World: violates Old World
+q12,497,0,claude-draft,New World: violates Old World
+q12,498,0,claude-draft,New World: violates Old World
+q12,631,0,claude-draft,New World: violates Old World
+q12,810,0,claude-draft,New World: violates Old World
+q12,949,0,claude-draft,New World: violates Old World
+q12,951,0,claude-draft,New World: violates Old World
+q13,12,3,claude-draft,rich Chardonnay with butter or clear oak
+q13,240,3,claude-draft,rich Chardonnay with butter or clear oak
+q13,247,3,claude-draft,rich Chardonnay with butter or clear oak
+q13,464,3,claude-draft,rich Chardonnay with butter or clear oak
+q13,683,3,claude-draft,rich Chardonnay with butter or clear oak
+q13,733,3,claude-draft,rich Chardonnay with butter or clear oak
+q13,734,3,claude-draft,rich Chardonnay with butter or clear oak
+q13,66,2,claude-draft,"honey and butter, oak not described"
+q13,67,2,claude-draft,"honey and butter, oak not described"
+q13,241,2,claude-draft,"rich weight, no butter/oak described"
+q13,242,2,claude-draft,"rich weight, no butter/oak described"
+q13,243,2,claude-draft,"rich weight, no butter/oak described"
+q13,808,2,claude-draft,"rich with vanilla, little oak/butter"
+q13,827,2,claude-draft,"rich with vanilla, little oak/butter"
+q13,245,1,claude-draft,"fruit-driven, not rich or oaky"
+q13,399,1,claude-draft,"crisp or bright, not buttery"
+q13,402,1,claude-draft,"crisp or bright, not buttery"
+q13,404,1,claude-draft,"crisp or bright, not buttery"
+q13,465,1,claude-draft,"crisp or bright, not buttery"
+q13,934,1,claude-draft,"stainless steel, no malolactic"
+q14,137,3,claude-draft,dry rosé
+q14,804,3,claude-draft,dry rosé
+q14,100,2,claude-draft,"fresh rosé, dryness not stated"
+q14,341,2,claude-draft,"fresh rosé, dryness not stated"
+q14,379,2,claude-draft,"fresh rosé, dryness not stated"
+q14,478,2,claude-draft,"sparkling rosé, not still"
+q14,531,2,claude-draft,"Provence rosé, dryness not stated"
+q14,532,2,claude-draft,"Provence rosé, dryness not stated"
+q14,533,2,claude-draft,"Provence rosé, dryness not stated"
+q14,534,2,claude-draft,"Provence rosé, dryness not stated"
+q14,535,2,claude-draft,"Provence rosé, dryness not stated"
+q14,536,2,claude-draft,"Provence rosé, dryness not stated"
+q14,4,0,claude-draft,red wine
+q14,207,0,claude-draft,red wine
+q14,540,0,claude-draft,red wine
+q14,737,0,claude-draft,red wine
+q14,981,0,claude-draft,white wine

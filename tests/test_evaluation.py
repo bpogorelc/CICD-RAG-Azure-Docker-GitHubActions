@@ -42,11 +42,19 @@ def test_percentile_nearest_rank():
     assert percentile([10, 20, 30, 40], 95) == 40
 
 
-def test_shipped_queries_parse_and_label_file_is_empty():
+def test_shipped_queries_and_labels_are_consistent():
     queries = load_queries(REPO_ROOT / "evaluation" / "queries.jsonl")
     assert len(queries) >= 10
     assert any(q.filters and q.filters.min_rating for q in queries)
-    assert load_labels(REPO_ROOT / "evaluation" / "relevance_labels.csv") == {}
+
+    labels = load_labels(REPO_ROOT / "evaluation" / "relevance_labels.csv")
+    query_ids = {q.id for q in queries}
+    # Every labelled query exists, every query is labelled, grades stay on the 0-3 scale
+    assert set(labels) == query_ids
+    assert all(0 <= rel <= 3 for judged in labels.values() for rel in judged.values())
+    with open(REPO_ROOT / "evaluation" / "relevance_labels.csv", encoding="utf-8", newline="") as f:
+        rows = list(csv.DictReader(f))
+    assert len(rows) == len({(r["query_id"], r["wine_id"]) for r in rows}), "duplicate (query, wine) labels"
 
 
 def test_labels_validation(tmp_path):
